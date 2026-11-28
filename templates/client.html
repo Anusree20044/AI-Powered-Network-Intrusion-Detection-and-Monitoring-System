@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Connection Status</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg: #0a0e1a;
+            --card-bg: rgba(22, 30, 50, 0.7);
+            --border: rgba(255,255,255,0.08);
+            --green: #4ade80;
+            --red: #f87171;
+            --blue: #38bdf8;
+            --purple: #c084fc;
+            --amber: #fbbf24;
+            --text: #e2e8f0;
+            --text-dim: #64748b;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        /* Animated background */
+        .bg-anim {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0;
+            overflow: hidden;
+        }
+        .bg-anim .orb {
+            position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.4;
+            animation: float 20s ease-in-out infinite alternate;
+        }
+        .orb.o1 { width: 500px; height: 500px; background: #1e3a5f; top: -150px; left: -100px; }
+        .orb.o2 { width: 400px; height: 400px; background: #2d1b69; bottom: -100px; right: -100px; animation-duration: 25s; }
+        .orb.o3 { width: 300px; height: 300px; background: #0e4429; top: 40%; left: 50%; animation-duration: 30s; }
+        @keyframes float { to { transform: translate(40px, 30px) scale(1.1); } }
+
+        /* Disconnected red overlay */
+        .disconnect-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, rgba(220,38,38,0.15) 0%, rgba(10,14,26,0) 70%);
+            z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.8s ease;
+        }
+        .disconnect-overlay.active { opacity: 1; }
+
+        .container {
+            position: relative; z-index: 2;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; padding: 30px;
+        }
+
+        /* Status Header */
+        .status-header {
+            text-align: center; margin-bottom: 30px;
+        }
+        .status-icon {
+            width: 100px; height: 100px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2.5rem; margin: 0 auto 20px;
+            position: relative; transition: all 0.6s ease;
+        }
+        .status-icon.connected {
+            background: rgba(74,222,128,0.15); color: var(--green);
+            box-shadow: 0 0 40px rgba(74,222,128,0.2), 0 0 80px rgba(74,222,128,0.1);
+        }
+        .status-icon.disconnected {
+            background: rgba(248,113,113,0.15); color: var(--red);
+            box-shadow: 0 0 40px rgba(248,113,113,0.2), 0 0 80px rgba(248,113,113,0.1);
+            animation: shake 0.5s ease-in-out;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px); }
+            40% { transform: translateX(10px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+
+        .status-icon .pulse-ring {
+            position: absolute; width: 100%; height: 100%; border-radius: 50%;
+            border: 2px solid; animation: pulse-ring 2s infinite;
+        }
+        .status-icon.connected .pulse-ring { border-color: var(--green); }
+        .status-icon.disconnected .pulse-ring { border-color: var(--red); animation: none; }
+        @keyframes pulse-ring {
+            0% { transform: scale(1); opacity: 0.6; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+
+        .status-text {
+            font-size: 2rem; font-weight: 800; letter-spacing: -0.5px;
+            transition: color 0.4s ease;
+        }
+        .status-text.connected { color: var(--green); }
+        .status-text.disconnected { color: var(--red); }
+
+        .status-sub {
+            font-size: 1rem; color: var(--text-dim); margin-top: 6px;
+        }
+
+        /* Info grid */
+        .info-grid {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 16px; max-width: 700px; width: 100%;
+        }
+
+        .info-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(20px);
+            transition: all 0.4s ease;
+        }
+        .info-card.full { grid-column: 1 / -1; }
+
+        .info-card .label {
+            font-size: 0.75rem; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600;
+            margin-bottom: 8px; display: flex; align-items: center; gap: 8px;
+        }
+        .info-card .label i { font-size: 0.85rem; }
+
+        .info-card .value {
+            font-size: 1.2rem; font-weight: 700; word-break: break-all;
+            transition: color 0.4s ease;
+        }
+        .info-card .value.mono {
+            font-family: 'Courier New', monospace; font-size: 1.05rem; letter-spacing: 0.5px;
+        }
+
+        /* Connection bar */
+        .conn-bar {
+            max-width: 700px; width: 100%; margin-top: 16px;
+            background: var(--card-bg); border: 1px solid var(--border);
+            border-radius: 16px; padding: 20px;
+            backdrop-filter: blur(20px);
+        }
+        .conn-bar .bar-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+        .conn-bar .bar-header .label {
+            font-size: 0.75rem; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600;
+        }
+        .conn-bar .bar-header .latency {
+            font-size: 0.85rem; font-weight: 600;
+        }
+        .bar-track {
+            height: 6px; background: rgba(255,255,255,0.05); border-radius: 10px;
+            overflow: hidden; position: relative;
+        }
+        .bar-fill {
+            height: 100%; border-radius: 10px; width: 100%;
+            transition: background 0.4s ease, width 0.4s ease;
+        }
+        .bar-fill.connected {
+            background: linear-gradient(90deg, var(--green), var(--blue));
+            animation: bar-pulse 2s ease-in-out infinite;
+        }
+        .bar-fill.disconnected {
+            background: var(--red); width: 0% !important;
+        }
+        @keyframes bar-pulse {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+        }
+
+        /* Uptime / Poll counter */
+        .footer-info {
+            margin-top: 20px; text-align: center; color: var(--text-dim);
+            font-size: 0.8rem; display: flex; gap: 24px; justify-content: center;
+        }
+        .footer-info span { display: flex; align-items: center; gap: 6px; }
+
+        /* Disconnect banner */
+        .disconnect-banner {
+            position: fixed; top: 0; left: 0; width: 100%;
+            background: linear-gradient(90deg, #dc2626, #991b1b);
+            color: white; text-align: center; padding: 12px; font-weight: 700;
+            font-size: 1rem; z-index: 100;
+            transform: translateY(-100%); transition: transform 0.5s ease;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+        .disconnect-banner.active { transform: translateY(0); }
+
+        /* Heartbeat dots */
+        .heartbeat {
+            display: flex; gap: 4px; align-items: center; margin-left: 8px;
+        }
+        .heartbeat .beat {
+            width: 6px; height: 6px; border-radius: 50%;
+            animation: beat 1.5s ease-in-out infinite;
+        }
+        .heartbeat .beat:nth-child(2) { animation-delay: 0.3s; }
+        .heartbeat .beat:nth-child(3) { animation-delay: 0.6s; }
+        .heartbeat .beat.green { background: var(--green); }
+        .heartbeat .beat.red { background: var(--red); animation: none; opacity: 0.3; }
+        @keyframes beat {
+            0%, 100% { transform: scale(1); opacity: 0.4; }
+            50% { transform: scale(1.5); opacity: 1; }
+        }
+        /* Packet Monitor */
+        .packet-monitor {
+            max-width: 700px; width: 100%; margin-top: 16px;
+            background: var(--card-bg); border: 1px solid var(--border);
+            border-radius: 16px; padding: 20px;
+            backdrop-filter: blur(20px);
+        }
+        .pkt-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+        .pkt-header .label {
+            font-size: 0.75rem; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .pkt-header .pkt-actions { display: flex; gap: 8px; }
+        .pkt-btn {
+            padding: 6px 14px; border-radius: 8px; border: none;
+            font-family: 'Outfit', sans-serif; font-size: 0.75rem; font-weight: 600;
+            cursor: pointer; transition: all 0.3s ease;
+        }
+        .pkt-btn.start {
+            background: rgba(74,222,128,0.2); color: var(--green);
+        }
+        .pkt-btn.start:hover { background: rgba(74,222,128,0.3); }
+        .pkt-btn.stop {
+            background: rgba(248,113,113,0.2); color: var(--red);
+        }
+        .pkt-btn.stop:hover { background: rgba(248,113,113,0.3); }
+        .pkt-btn.inet {
+            background: rgba(56,189,248,0.2); color: var(--blue);
+        }
+        .pkt-btn.inet:hover { background: rgba(56,189,248,0.3); }
+
+        .pkt-log {
+            background: rgba(0,0,0,0.4); border-radius: 10px; padding: 12px 16px;
+            font-family: 'Courier New', monospace; font-size: 0.78rem;
+            line-height: 1.7; max-height: 200px; overflow-y: auto;
+            color: var(--text-dim); scroll-behavior: smooth;
+        }
+        .pkt-log::-webkit-scrollbar { width: 4px; }
+        .pkt-log::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+        .pkt-line { display: flex; gap: 8px; white-space: nowrap; }
+        .pkt-line .pkt-time { color: #475569; min-width: 75px; }
+        .pkt-line .pkt-seq { color: var(--blue); min-width: 45px; }
+        .pkt-line .pkt-dir { color: var(--purple); }
+        .pkt-line .pkt-ok { color: var(--green); }
+        .pkt-line .pkt-fail { color: var(--red); font-weight: 700; }
+        .pkt-line .pkt-ms { color: var(--amber); min-width: 60px; }
+        .pkt-line .pkt-bytes { color: var(--text-dim); }
+
+        .pkt-stats {
+            display: flex; gap: 20px; margin-top: 10px; font-size: 0.75rem;
+            color: var(--text-dim);
+        }
+        .pkt-stats span { display: flex; align-items: center; gap: 4px; }
+    </style>
+</head>
+<body>
+    <div class="bg-anim">
+        <div class="orb o1"></div>
+        <div class="orb o2"></div>
+        <div class="orb o3"></div>
+    </div>
+
+    <div class="disconnect-overlay" id="disconnectOverlay"></div>
+
+    <div class="disconnect-banner" id="disconnectBanner">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        CONNECTION BLOCKED BY NETWORK ADMINISTRATOR
+    </div>
+
+    <div class="container">
+        <div class="status-header">
+            <div class="status-icon connected" id="statusIcon">
+                <div class="pulse-ring"></div>
+                <i class="fa-solid fa-wifi" id="statusEmoji"></i>
+            </div>
+            <div class="status-text connected" id="statusText">Connected to Network</div>
+            <div class="status-sub" id="statusSub">
+                Monitoring connection
+                <span class="heartbeat" id="heartbeat">
+                    <span class="beat green"></span>
+                    <span class="beat green"></span>
+                    <span class="beat green"></span>
+                </span>
+            </div>
+        </div>
+
+        <!-- Packet Monitor -->
+        <div class="packet-monitor">
+            <div class="pkt-header">
+                <span class="label"><i class="fa-solid fa-terminal"></i> Live Packet Monitor</span>
+                <div class="pkt-actions">
+                    <button class="pkt-btn inet" onclick="runInternetTest()"><i class="fa-solid fa-globe"></i> Internet Test</button>
+                    <button class="pkt-btn start" id="pktToggleBtn" onclick="togglePacketTest()"><i class="fa-solid fa-play"></i> Start</button>
+                </div>
+            </div>
+            <div class="pkt-log" id="pktLog">
+                <div class="pkt-line"><span style="color:var(--text-dim)">Click "Start" to begin packet monitoring or "Internet Test" to verify connectivity...</span></div>
+            </div>
+            <div class="pkt-stats">
+                <span>Sent: <strong id="pktSent">0</strong></span>
+                <span style="color:var(--green)">Received: <strong id="pktRecv">0</strong></span>
+                <span style="color:var(--red)">Lost: <strong id="pktLost">0</strong></span>
+                <span>Loss: <strong id="pktLossRate">0%</strong></span>
+                <span style="color:var(--amber)">Avg: <strong id="pktAvg">0ms</strong></span>
+            </div>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-location-dot"></i> Your IP Address</div>
+                <div class="value mono" id="clientIp">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-microchip"></i> Your MAC Address</div>
+                <div class="value mono" id="clientMac">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-computer"></i> Device Hostname</div>
+                <div class="value" id="clientHostname">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-industry"></i> Device Vendor</div>
+                <div class="value" id="clientVendor">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-server"></i> Gateway (Server)</div>
+                <div class="value mono" id="gatewayIp">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-network-wired"></i> Network Subnet</div>
+                <div class="value mono" id="networkSubnet">Detecting...</div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-shield-halved"></i> Access Status</div>
+                <div class="value" id="accessStatus" style="color:var(--green)">
+                    <i class="fa-solid fa-circle-check"></i> Authorized
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="label"><i class="fa-solid fa-users"></i> Devices on Network</div>
+                <div class="value" id="deviceCount">—</div>
+            </div>
+        </div>
+
+        <div class="conn-bar">
+            <div class="bar-header">
+                <span class="label"><i class="fa-solid fa-signal" style="margin-right:6px"></i> Connection Health</span>
+                <span class="latency" id="latencyDisplay" style="color:var(--green)">— ms</span>
+            </div>
+            <div class="bar-track">
+                <div class="bar-fill connected" id="barFill"></div>
+            </div>
+        </div>
+
+        <div class="footer-info">
+            <span><i class="fa-solid fa-clock"></i> Uptime: <strong id="uptime">0s</strong></span>
+            <span><i class="fa-solid fa-rotate"></i> Polls: <strong id="pollCount">0</strong></span>
+            <span><i class="fa-solid fa-circle-check"></i> Successful: <strong id="successCount">0</strong></span>
+            <span><i class="fa-solid fa-circle-xmark"></i> Failed: <strong id="failCount">0</strong></span>
+        </div>
+    </div>
+
+    <script>
+        let connected = true;
+        let polls = 0;
+        let successes = 0;
+        let failures = 0;
+        let consecutiveFailures = 0;
+        const startTime = Date.now();
+        let disconnectedAt = null;
+
+        function formatUptime(ms) {
+            const s = Math.floor(ms / 1000);
+            const m = Math.floor(s / 60);
+            const h = Math.floor(m / 60);
+            if (h > 0) return `${h}h ${m % 60}m ${s % 60}s`;
+            if (m > 0) return `${m}m ${s % 60}s`;
+            return `${s}s`;
+        }
+
+        function setConnected(data) {
+            if (connected) {
+                // Already connected, just update details
+            } else {
+                // Reconnected!
+                connected = true;
+                consecutiveFailures = 0;
+                disconnectedAt = null;
+                document.getElementById('statusIcon').className = 'status-icon connected';
+                document.getElementById('statusEmoji').className = 'fa-solid fa-wifi';
+                document.getElementById('statusText').className = 'status-text connected';
+                document.getElementById('statusText').textContent = 'Connected to Network';
+                document.getElementById('statusSub').innerHTML = 'Monitoring connection <span class="heartbeat"><span class="beat green"></span><span class="beat green"></span><span class="beat green"></span></span>';
+                document.getElementById('disconnectOverlay').classList.remove('active');
+                document.getElementById('disconnectBanner').classList.remove('active');
+                document.getElementById('barFill').className = 'bar-fill connected';
+                document.getElementById('accessStatus').style.color = 'var(--green)';
+                document.getElementById('accessStatus').innerHTML = '<i class="fa-solid fa-circle-check"></i> Authorized';
+            }
+            connected = true;
+
+            // Update all fields
+            document.getElementById('clientIp').textContent = data.client_ip || '—';
+            document.getElementById('clientMac').textContent = data.client_mac || '—';
+            document.getElementById('clientHostname').textContent = data.client_hostname || '—';
+            document.getElementById('clientVendor').textContent = data.client_vendor || '—';
+            document.getElementById('gatewayIp').textContent = data.gateway_ip || '—';
+            document.getElementById('networkSubnet').textContent = data.network || '—';
+            document.getElementById('deviceCount').textContent = data.device_count || '—';
+
+            if (data.client_status === 'blocked') {
+                setDisconnected();
+            }
+        }
+
+        function setDisconnected() {
+            if (!connected && consecutiveFailures > 1) return; // Already handled
+            connected = false;
+            if (!disconnectedAt) disconnectedAt = Date.now();
+
+            document.getElementById('statusIcon').className = 'status-icon disconnected';
+            document.getElementById('statusEmoji').className = 'fa-solid fa-wifi-slash fa-shake';
+            document.getElementById('statusText').className = 'status-text disconnected';
+            document.getElementById('statusText').textContent = 'Connection Lost';
+            document.getElementById('statusSub').innerHTML = 'Blocked by network administrator <span class="heartbeat"><span class="beat red"></span><span class="beat red"></span><span class="beat red"></span></span>';
+            document.getElementById('disconnectOverlay').classList.add('active');
+            document.getElementById('disconnectBanner').classList.add('active');
+            document.getElementById('barFill').className = 'bar-fill disconnected';
+            document.getElementById('latencyDisplay').textContent = 'TIMEOUT';
+            document.getElementById('latencyDisplay').style.color = 'var(--red)';
+            document.getElementById('accessStatus').style.color = 'var(--red)';
+            document.getElementById('accessStatus').innerHTML = '<i class="fa-solid fa-ban"></i> BLOCKED';
+        }
+
+        async function poll() {
+            polls++;
+            document.getElementById('pollCount').textContent = polls;
+            document.getElementById('uptime').textContent = formatUptime(Date.now() - startTime);
+
+            const t0 = performance.now();
+            try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 3000);
+
+                const res = await fetch('/api/client-info', { signal: controller.signal });
+                clearTimeout(timeout);
+                const data = await res.json();
+
+                const latency = Math.round(performance.now() - t0);
+                successes++;
+                consecutiveFailures = 0;
+                document.getElementById('successCount').textContent = successes;
+                document.getElementById('latencyDisplay').textContent = latency + ' ms';
+                document.getElementById('latencyDisplay').style.color =
+                    latency < 100 ? 'var(--green)' : latency < 300 ? 'var(--amber)' : 'var(--red)';
+
+                setConnected(data);
+
+            } catch (e) {
+                failures++;
+                consecutiveFailures++;
+                document.getElementById('failCount').textContent = failures;
+
+                if (consecutiveFailures >= 2) {
+                    setDisconnected();
+                }
+            }
+        }
+
+        // Start polling
+        poll();
+        setInterval(poll, 1500);
+
+        // Update uptime continuously
+        setInterval(() => {
+            const el = document.getElementById('uptime');
+            if (connected) {
+                el.textContent = formatUptime(Date.now() - startTime);
+            } else if (disconnectedAt) {
+                el.textContent = formatUptime(disconnectedAt - startTime) + ' (stopped)';
+            }
+        }, 1000);
+
+        // ============= Packet Monitor =============
+        let pktRunning = false;
+        let pktInterval = null;
+        let pktSeq = 0;
+        let pktSent = 0;
+        let pktRecv = 0;
+        let pktLost = 0;
+        let pktLatencies = [];
+
+        function pktTimestamp() {
+            return new Date().toLocaleTimeString('en-US', { hour12: false });
+        }
+
+        function addPktLine(html) {
+            const log = document.getElementById('pktLog');
+            const div = document.createElement('div');
+            div.className = 'pkt-line';
+            div.innerHTML = html;
+            log.appendChild(div);
+            // Keep max 100 lines
+            while (log.children.length > 100) log.removeChild(log.firstChild);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function updatePktStats() {
+            document.getElementById('pktSent').textContent = pktSent;
+            document.getElementById('pktRecv').textContent = pktRecv;
+            document.getElementById('pktLost').textContent = pktLost;
+            const rate = pktSent > 0 ? Math.round((pktLost / pktSent) * 100) : 0;
+            document.getElementById('pktLossRate').textContent = rate + '%';
+            document.getElementById('pktLossRate').style.color = rate > 50 ? 'var(--red)' : rate > 0 ? 'var(--amber)' : 'var(--green)';
+            const avg = pktLatencies.length > 0 ? Math.round(pktLatencies.reduce((a,b) => a+b, 0) / pktLatencies.length) : 0;
+            document.getElementById('pktAvg').textContent = avg + 'ms';
+        }
+
+        async function sendPkt() {
+            pktSeq++;
+            pktSent++;
+            const seq = pktSeq;
+            const t0 = performance.now();
+
+            addPktLine(
+                `<span class="pkt-time">${pktTimestamp()}</span>` +
+                `<span class="pkt-seq">#${seq}</span>` +
+                `<span class="pkt-dir">PING →</span>` +
+                `<span class="pkt-bytes">64 bytes to gateway...</span>`
+            );
+
+            try {
+                const ctrl = new AbortController();
+                const tmo = setTimeout(() => ctrl.abort(), 3000);
+                const res = await fetch('/api/ping-test', { signal: ctrl.signal, cache: 'no-store' });
+                clearTimeout(tmo);
+                const data = await res.json();
+                const ms = Math.round(performance.now() - t0);
+
+                pktRecv++;
+                pktLatencies.push(ms);
+                if (pktLatencies.length > 50) pktLatencies.shift();
+
+                addPktLine(
+                    `<span class="pkt-time">${pktTimestamp()}</span>` +
+                    `<span class="pkt-seq">#${seq}</span>` +
+                    `<span class="pkt-ok">✓ REPLY</span>` +
+                    `<span class="pkt-ms">${ms}ms</span>` +
+                    `<span class="pkt-bytes">${data.bytes || 64} bytes from ${data.server_ip}</span>`
+                );
+            } catch (e) {
+                pktLost++;
+                addPktLine(
+                    `<span class="pkt-time">${pktTimestamp()}</span>` +
+                    `<span class="pkt-seq">#${seq}</span>` +
+                    `<span class="pkt-fail">✗ TIMEOUT</span>` +
+                    `<span class="pkt-fail">Request timed out — no response from gateway</span>`
+                );
+            }
+            updatePktStats();
+        }
+
+        function togglePacketTest() {
+            const btn = document.getElementById('pktToggleBtn');
+            if (pktRunning) {
+                clearInterval(pktInterval);
+                pktRunning = false;
+                btn.className = 'pkt-btn start';
+                btn.innerHTML = '<i class="fa-solid fa-play"></i> Start';
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span style="color:var(--amber)">— Packet monitoring stopped —</span>`);
+            } else {
+                // Clear log
+                document.getElementById('pktLog').innerHTML = '';
+                pktSeq = 0; pktSent = 0; pktRecv = 0; pktLost = 0; pktLatencies = [];
+                updatePktStats();
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span style="color:var(--green)">— Packet monitoring started (1 pkt/sec to gateway) —</span>`);
+                pktRunning = true;
+                btn.className = 'pkt-btn stop';
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop';
+                sendPkt();
+                pktInterval = setInterval(sendPkt, 1000);
+            }
+        }
+
+        async function runInternetTest() {
+            const log = document.getElementById('pktLog');
+            addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span style="color:var(--blue)">— Running Internet connectivity test —</span>`);
+
+            // Test 1: Gateway reachability
+            const t1 = performance.now();
+            try {
+                const ctrl = new AbortController();
+                const tmo = setTimeout(() => ctrl.abort(), 3000);
+                await fetch('/api/ping-test', { signal: ctrl.signal, cache: 'no-store' });
+                clearTimeout(tmo);
+                const ms1 = Math.round(performance.now() - t1);
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-ok">✓ Gateway reachable</span><span class="pkt-ms">${ms1}ms</span>`);
+            } catch {
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-fail">✗ Gateway UNREACHABLE — connection is blocked!</span>`);
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-fail">✗ Internet test FAILED — no gateway access</span>`);
+                return;
+            }
+
+            // Test 2: DNS resolution (via gateway)
+            const t2 = performance.now();
+            try {
+                const ctrl = new AbortController();
+                const tmo = setTimeout(() => ctrl.abort(), 5000);
+                await fetch('https://www.google.com/generate_204', { signal: ctrl.signal, mode: 'no-cors', cache: 'no-store' });
+                clearTimeout(tmo);
+                const ms2 = Math.round(performance.now() - t2);
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-ok">✓ Internet accessible (google.com)</span><span class="pkt-ms">${ms2}ms</span>`);
+            } catch {
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-fail">✗ Internet BLOCKED — cannot reach google.com</span>`);
+            }
+
+            // Test 3: Another external site
+            const t3 = performance.now();
+            try {
+                const ctrl = new AbortController();
+                const tmo = setTimeout(() => ctrl.abort(), 5000);
+                await fetch('https://www.cloudflare.com/cdn-cgi/trace', { signal: ctrl.signal, mode: 'no-cors', cache: 'no-store' });
+                clearTimeout(tmo);
+                const ms3 = Math.round(performance.now() - t3);
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-ok">✓ CDN reachable (cloudflare.com)</span><span class="pkt-ms">${ms3}ms</span>`);
+            } catch {
+                addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span class="pkt-fail">✗ CDN BLOCKED — cannot reach cloudflare.com</span>`);
+            }
+
+            addPktLine(`<span class="pkt-time">${pktTimestamp()}</span><span style="color:var(--blue)">— Internet test complete —</span>`);
+        }
+    </script>
+</body>
+</html>

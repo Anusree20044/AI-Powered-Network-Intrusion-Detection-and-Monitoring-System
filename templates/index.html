@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Monitoring | AI-Powered Intrusion Monitoring</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/style.css?v=2">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body>
+    <div class="background-globes">
+        <div class="globe g1"></div>
+        <div class="globe g2"></div>
+        <div class="globe g3"></div>
+    </div>
+
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar glass-panel">
+            <div class="logo">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span>Network Monitoring</span>
+            </div>
+            <nav>
+                <a href="#" class="active" id="nav-dashboard"><i class="fa-solid fa-chart-line"></i> Dashboard</a>
+                <a href="#" id="nav-topology"><i class="fa-solid fa-diagram-project"></i> Topology</a>
+                <a href="#alerts-section" id="nav-alerts"><i class="fa-solid fa-bell"></i> Alerts</a>
+                <a href="#" id="nav-history"><i class="fa-solid fa-clock-rotate-left"></i> History</a>
+            </nav>
+            <div class="status-indicator">
+                <div class="dot pulse"></div>
+                <span>System Active</span>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="top-bar glass-panel">
+                <h1>Network Overview</h1>
+                <div class="user-profile">
+                    <span>Admin</span>
+                    <div class="avatar"><i class="fa-solid fa-user"></i></div>
+                </div>
+            </header>
+
+            <div id="dashboard-view" class="dashboard-grid">
+                <!-- Stats Cards -->
+                <div class="card glass-panel stats-card">
+                    <div class="icon-box"><i class="fa-solid fa-download"></i></div>
+                    <div class="info">
+                        <h3>Download</h3>
+                        <p id="download-speed">0.00 Mbps</p>
+                        <p id="download-pps" style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px;"><i class="fa-solid fa-bolt"></i> 0 PPS</p>
+                    </div>
+                </div>
+                <div class="card glass-panel stats-card">
+                    <div class="icon-box warning"><i class="fa-solid fa-upload"></i></div>
+                    <div class="info">
+                        <h3>Upload</h3>
+                        <p id="upload-speed">0.00 Mbps</p>
+                        <p id="upload-pps" style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px;"><i class="fa-solid fa-bolt"></i> 0 PPS</p>
+                    </div>
+                </div>
+                <div class="card glass-panel stats-card">
+                    <div class="icon-box danger"><i class="fa-solid fa-bug"></i></div>
+                    <div class="info">
+                        <h3>Threats</h3>
+                        <p id="threat-count">0 Detected</p>
+                    </div>
+                </div>
+                <div class="card glass-panel stats-card">
+                    <div class="icon-box success"><i class="fa-solid fa-network-wired"></i></div>
+                    <div class="info">
+                        <h3>Connected Devices</h3>
+                        <p id="device-count">0 Devices</p>
+                    </div>
+                </div>
+
+                <!-- Network Topology Graph -->
+                <div class="card glass-panel topology-container">
+                    <h2><i class="fa-solid fa-diagram-project"></i> Network Topology</h2>
+                    <div class="topology-wrapper">
+                        <canvas id="topologyCanvas"></canvas>
+                        <div class="topology-tooltip" id="topology-tooltip"></div>
+                        <div class="topology-legend">
+                            <span class="legend-item"><span class="legend-dot trusted"></span> Trusted</span>
+                            <span class="legend-item"><span class="legend-dot unknown"></span> Unknown</span>
+                            <span class="legend-item"><span class="legend-dot blocked"></span> Blocked</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Chart -->
+                <div class="card glass-panel chart-container">
+                    <h2><i class="fa-solid fa-network-wired"></i> Real-time Traffic</h2>
+                    <canvas id="trafficChart"></canvas>
+                </div>
+
+                <!-- Live Alerts -->
+                <div class="card glass-panel alerts-container" id="alerts-section">
+                    <h2><i class="fa-solid fa-triangle-exclamation"></i> Live Alerts</h2>
+                    <div class="alerts-list" id="alerts-list">
+                        <!-- Alerts will be injected here -->
+                        <div class="empty-state">No active alerts</div>
+                    </div>
+                </div>
+
+                <!-- Device List -->
+                <div class="card glass-panel device-container">
+                    <h2><i class="fa-solid fa-laptop"></i> Network Devices</h2>
+                    <div class="device-list" id="device-list">
+                        <!-- Devices will be injected here -->
+                        <div class="empty-state">Scanning for devices...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="history-view" class="history-container glass-panel hidden">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2 style="margin-bottom: 0;"><i class="fa-solid fa-clock-rotate-left"></i> System Event History</h2>
+                    <div class="history-tabs">
+                        <button id="tab-current-session" class="btn-tab active" onclick="showCurrentSessionLogs()">Current Session</button>
+                        <button id="tab-previous-sessions" class="btn-tab" onclick="showPreviousSessionsList()">Previous Sessions</button>
+                    </div>
+                </div>
+                
+                <!-- Sessions List View (Hidden by default) -->
+                <div id="sessions-list-container" class="hidden" style="flex-grow: 1; overflow-y: auto;">
+                    <div id="sessions-list">
+                        <!-- Sessions will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Logs Table View -->
+                <div id="history-log-container" class="history-table-container">
+                    <div id="viewing-session-label" class="hidden" style="padding: 10px 15px; background: rgba(56,189,248,0.1); color: var(--accent-blue); font-weight: 500; font-size: 0.9rem; margin-bottom: 10px; border-radius: 8px;">
+                        <i class="fa-solid fa-info-circle"></i> Viewing logs for past session: <span id="session-datetime-label"></span>
+                    </div>
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Date & Time</th>
+                                <th>Level</th>
+                                <th>Message</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body">
+                            <!-- History Rows Injected Here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/script.js?v=2"></script>
+</body>
+
+</html>
